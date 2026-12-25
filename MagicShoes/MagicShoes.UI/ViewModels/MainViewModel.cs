@@ -21,19 +21,13 @@ public class ProductCard
     public string Composition => Product.Composition;
     public string Description => Product.Description;
 
-    public string StockText => TotalQuantity > 5 ? "много" : "мало";
-    public bool IsLowStock => TotalQuantity <= 3;
-}
+    public string HeaderText => $"{ManufactureName} | {Name}";
+    public string CategoryText => $"Категория: {CategoryName}";
+    public string QuantityText => TotalQuantity > 5 ? "Количество: много" : "Количество: мало";
+    public string CompositionText => $"Состав: {Composition}";
+    public string PriceText => $"{DiscountedPrice:F2} руб.";
 
-public class DraftItem
-{
-    public int ProductId { get; init; }
-    public int SizeId { get; init; }
-    public string ProductName { get; init; } = string.Empty;
-    public string SizeText { get; init; } = string.Empty;
-    public decimal UnitPrice { get; init; }
-    public int Quantity { get; init; }
-    public decimal TotalPrice => UnitPrice * Quantity;
+    public bool IsLowStock => TotalQuantity <= 3;
 }
 
 public class MainViewModel : INotifyPropertyChanged
@@ -44,7 +38,6 @@ public class MainViewModel : INotifyPropertyChanged
     private string _selectedSort = "Без сортировки";
 
     public ObservableCollection<ProductCard> Products { get; } = new();
-    public ObservableCollection<DraftItem> DraftItems { get; } = new();
     public List<string> Categories { get; private set; } = new();
     public List<string> SortOptions { get; } = new()
     {
@@ -54,6 +47,7 @@ public class MainViewModel : INotifyPropertyChanged
     };
 
     public string UserFullName => UserSession.FullName;
+    public string BasketButtonText => $"Корзина ({CartSession.Items.Count})";
 
     public string SearchText
     {
@@ -72,8 +66,6 @@ public class MainViewModel : INotifyPropertyChanged
         get => _selectedSort;
         set { _selectedSort = value; OnPropertyChanged(); ApplyFilter(); }
     }
-
-    public decimal DraftTotal => DraftItems.Sum(i => i.TotalPrice);
 
     public void LoadCatalog()
     {
@@ -110,6 +102,7 @@ public class MainViewModel : INotifyPropertyChanged
 
         _selectedCategory = "Все категории";
         OnPropertyChanged(nameof(SelectedCategory));
+        OnPropertyChanged(nameof(BasketButtonText));
 
         ApplyFilter();
     }
@@ -141,131 +134,10 @@ public class MainViewModel : INotifyPropertyChanged
 
         Products.Clear();
         foreach (var item in query)
-        {
             Products.Add(item);
-        }
     }
 
-    public bool AddToDraft(ProductCard card, StockItems stockItem, int quantity)
-    {
-        var existing = DraftItems.FirstOrDefault(d =>
-            d.ProductId == card.Product.Id && d.SizeId == stockItem.SizeId);
-
-        if (existing != null)
-        {
-            var newQty = existing.Quantity + quantity;
-            if (newQty > stockItem.AvailableQuantity)
-            {
-                return false;
-            }
-
-            var index = DraftItems.IndexOf(existing);
-            DraftItems[index] = new DraftItem
-            {
-                ProductId = existing.ProductId,
-                SizeId = existing.SizeId,
-                ProductName = existing.ProductName,
-                SizeText = existing.SizeText,
-                UnitPrice = existing.UnitPrice,
-                Quantity = newQty
-            };
-        }
-        else
-        {
-            DraftItems.Add(new DraftItem
-            {
-                ProductId = card.Product.Id,
-                SizeId = stockItem.SizeId,
-                ProductName = card.Name,
-                SizeText = $"{stockItem.Size?.Size:0.#}",
-                UnitPrice = card.DiscountedPrice,
-                Quantity = quantity
-            });
-        }
-
-        OnPropertyChanged(nameof(DraftTotal));
-        return true;
-    }
-
-    public void RemoveDraftItem(DraftItem item)
-    {
-        DraftItems.Remove(item);
-        OnPropertyChanged(nameof(DraftTotal));
-    }
-
-    public void CancelDraft()
-    {
-        DraftItems.Clear();
-        OnPropertyChanged(nameof(DraftTotal));
-    }
-
-    public bool ConfirmOrder(out string error)
-    {
-        error = string.Empty;
-
-        if (DraftItems.Count == 0)
-        {
-            error = "Добавьте хотя бы одну товарную позицию в заказ.";
-            return false;
-        }
-
-        if (UserSession.CurrentUser is null)
-        {
-            error = "Пользователь не авторизован.";
-            return false;
-        }
-
-        try
-        {
-            using var db = App.CreateContext();
-            using var transaction = db.Database.BeginTransaction();
-
-            var order = new Orders
-            {
-                Date = DateTime.Now,
-                UserId = UserSession.CurrentUser.Id
-            };
-
-            db.Orders.Add(order);
-            db.SaveChanges();
-
-            foreach (var item in DraftItems)
-            {
-                var stock = db.StockItems.FirstOrDefault(si =>
-                    si.ProductId == item.ProductId && si.SizeId == item.SizeId);
-
-                if (stock is null || stock.AvailableQuantity < item.Quantity)
-                {
-                    transaction.Rollback();
-                    error = $"Недостаточно товара «{item.ProductName}» размера {item.SizeText}.";
-                    return false;
-                }
-
-                db.OrderCompositions.Add(new OrderCompositions
-                {
-                    OrderId = order.Id,
-                    ProductId = item.ProductId,
-                    SizeId = item.SizeId,
-                    Quantity = item.Quantity
-                });
-
-                stock.AvailableQuantity -= item.Quantity;
-            }
-
-            db.SaveChanges();
-            transaction.Commit();
-
-            DraftItems.Clear();
-            OnPropertyChanged(nameof(DraftTotal));
-            LoadCatalog();
-            return true;
-        }
-        catch (Exception ex)
-        {
-            error = $"Ошибка оформления заказа: {ex.Message}";
-            return false;
-        }
-    }
+    public void RefreshBasketInfo() => OnPropertyChanged(nameof(BasketButtonText));
 
     public event PropertyChangedEventHandler? PropertyChanged;
 

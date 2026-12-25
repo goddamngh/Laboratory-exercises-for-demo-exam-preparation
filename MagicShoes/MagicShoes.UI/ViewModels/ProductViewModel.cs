@@ -1,6 +1,7 @@
 ﻿using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
+using MagicShoes.Core.Session;
 using MagicShoes.Data.Models;
 
 namespace MagicShoes.UI.ViewModels;
@@ -15,14 +16,12 @@ public class SizeOption
 public class ProductViewModel : INotifyPropertyChanged
 {
     private readonly ProductCard _card;
-    private readonly MainViewModel _mainViewModel;
     private SizeOption? _selectedSize;
     private string _quantityText = "1";
 
-    public ProductViewModel(ProductCard card, MainViewModel mainViewModel)
+    public ProductViewModel(ProductCard card)
     {
         _card = card;
-        _mainViewModel = mainViewModel;
 
         AvailableSizes = new ObservableCollection<SizeOption>(
             card.Product.StockItems
@@ -34,6 +33,9 @@ public class ProductViewModel : INotifyPropertyChanged
             card.Product.StockItems
                 .OrderBy(si => si.Size?.Size)
                 .Select(si => $"{si.Size?.Size:0.#}"));
+
+        if (AvailableSizes.Count > 0)
+            SelectedSize = AvailableSizes[0];
     }
 
     public string Name => _card.Name;
@@ -81,9 +83,18 @@ public class ProductViewModel : INotifyPropertyChanged
             return false;
         }
 
-        if (!_mainViewModel.AddToDraft(_card, SelectedSize.StockItem, qty))
+        var sizeText = $"{SelectedSize.StockItem.Size?.Size:0.#}";
+
+        if (!CartSession.AddOrUpdate(
+                _card.Product.Id,
+                SelectedSize.StockItem.SizeId,
+                _card.Name,
+                sizeText,
+                _card.DiscountedPrice,
+                qty,
+                SelectedSize.StockItem.AvailableQuantity))
         {
-            error = "В заказе уже есть эта позиция в максимальном доступном количестве.";
+            error = "В корзине уже есть эта позиция в максимальном доступном количестве.";
             return false;
         }
 

@@ -1,6 +1,6 @@
 ﻿using System.Windows;
-using System.Windows.Controls;
 using System.Windows.Input;
+using MagicShoes.Core.Session;
 using MagicShoes.UI.ViewModels;
 
 namespace MagicShoes.UI;
@@ -20,48 +20,27 @@ public partial class MainWindow : Window
     {
         if (sender is FrameworkElement fe && fe.DataContext is ProductCard card)
         {
-            var window = new ProductWindow(card, _viewModel) { Owner = this };
+            var window = new ProductWindow(card) { Owner = this };
             window.ShowDialog();
+            _viewModel.RefreshBasketInfo();
         }
     }
 
-    private void RemoveDraftItem_Click(object sender, RoutedEventArgs e)
+    private void OpenBasket_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is FrameworkElement fe && fe.DataContext is DraftItem item)
-        {
-            _viewModel.RemoveDraftItem(item);
-        }
+        var window = new BasketWindow { Owner = this };
+        window.ShowDialog();
+        _viewModel.LoadCatalog();
+        _viewModel.RefreshBasketInfo();
     }
 
-    private void CancelDraft_Click(object sender, RoutedEventArgs e)
+    private void Logout_Click(object sender, RoutedEventArgs e)
     {
-        if (_viewModel.DraftItems.Count == 0)
-        {
-            return;
-        }
+        UserSession.CurrentUser = null;
+        CartSession.Clear();
 
-        var result = MessageBox.Show(
-            "Отменить текущий заказ?",
-            "Подтверждение",
-            MessageBoxButton.YesNo,
-            MessageBoxImage.Question);
-
-        if (result == MessageBoxResult.Yes)
-        {
-            _viewModel.CancelDraft();
-        }
-    }
-
-    private void ConfirmOrder_Click(object sender, RoutedEventArgs e)
-    {
-        if (!_viewModel.ConfirmOrder(out var error))
-        {
-            MessageBox.Show(error, "Ошибка оформления заказа",
-                MessageBoxButton.OK, MessageBoxImage.Error);
-            return;
-        }
-
-        MessageBox.Show("Заказ успешно оформлен.",
-            "Готово", MessageBoxButton.OK, MessageBoxImage.Information);
+        var login = new LoginWindow();
+        login.Show();
+        Close();
     }
 }

@@ -8,10 +8,10 @@ public partial class ProductWindow : Window
 {
     private readonly ProductViewModel _viewModel;
 
-    public ProductWindow(ProductCard card, MainViewModel mainViewModel)
+    public ProductWindow(ProductCard card)
     {
         InitializeComponent();
-        _viewModel = new ProductViewModel(card, mainViewModel);
+        _viewModel = new ProductViewModel(card);
         DataContext = _viewModel;
     }
 
@@ -29,12 +29,12 @@ public partial class ProductWindow : Window
             return;
         }
 
-        MessageBox.Show("Товар добавлен в текущий заказ.",
+        MessageBox.Show("Товар добавлен в корзину.",
             "Готово", MessageBoxButton.OK, MessageBoxImage.Information);
         Close();
     }
 
-    private void Cancel_Click(object sender, RoutedEventArgs e)
+    private void Back_Click(object sender, RoutedEventArgs e)
     {
         Close();
     }
