@@ -11,16 +11,16 @@ public class ImageSourceConverter : IValueConverter
         var fileName = value as string;
         if (string.IsNullOrWhiteSpace(fileName))
         {
-            return Load("pack://application:,,,/Images/picture.png");
+            return Load("pack://application:,,,/Resources/picture.png");
         }
 
         try
         {
-            return Load($"pack://application:,,,/Images/{fileName}");
+            return Load($"pack://application:,,,/Resources/Images/{fileName}");
         }
         catch
         {
-            return Load("pack://application:,,,/Images/picture.png");
+            return Load("pack://application:,,,/Resources/picture.png");
         }
     }
 
