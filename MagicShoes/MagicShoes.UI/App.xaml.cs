@@ -1,14 +1,20 @@
-﻿using System.Configuration;
-using System.Data;
-using System.Windows;
+﻿using System.Windows;
+using MagicShoes.Data.Models;
+using Microsoft.EntityFrameworkCore;
 
-namespace MagicShoes.UI
+namespace MagicShoes.UI;
+
+public partial class App : Application
 {
-    /// <summary>
-    /// Interaction logic for App.xaml
-    /// </summary>
-    public partial class App : Application
-    {
-    }
+    private const string ConnectionString =
+        "Server=localhost;Database=MagicShoesDb;Trusted_Connection=True;TrustServerCertificate=True;";
 
+    public static MagicShoesDbContext CreateContext()
+    {
+        var options = new DbContextOptionsBuilder<MagicShoesDbContext>()
+            .UseSqlServer(ConnectionString)
+            .Options;
+
+        return new MagicShoesDbContext(options);
+    }
 }
