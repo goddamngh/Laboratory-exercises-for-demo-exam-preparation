@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="MagicShoes.Core/MagicShoes.Core.csproj" />
+  <Project Path="MagicShoes.Data/MagicShoes.Data.csproj" />
+  <Project Path="MagicShoes.UI/MagicShoes.UI.csproj" />
+</Solution>
