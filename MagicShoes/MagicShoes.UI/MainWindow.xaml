@@ -11,6 +11,7 @@
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
 
+        <!-- Шапка -->
         <Border Grid.Row="0" Background="{StaticResource SecondaryBrush}" Padding="20,12" CornerRadius="0">
             <DockPanel>
                 <Image DockPanel.Dock="Left"
@@ -27,6 +28,10 @@
                     <Button Content="{Binding BasketButtonText}"
                             Margin="0,0,10,0"
                             Click="OpenBasket_Click"/>
+                    <Button Content="Заказы"
+                            Visibility="{Binding OrdersButtonVisibility}"
+                            Margin="0,0,10,0"
+                            Click="OpenOrders_Click"/>
                     <Button Content="Выйти"
                             Click="Logout_Click"/>
                 </StackPanel>
@@ -38,6 +43,7 @@
             </DockPanel>
         </Border>
 
+        <!-- Поиск, фильтр, сортировка -->
         <Border Grid.Row="1" Padding="20,12" CornerRadius="0">
             <StackPanel Orientation="Horizontal">
                 <TextBlock Text="Поиск:" VerticalAlignment="Center" Margin="0,0,6,0"/>
@@ -56,6 +62,7 @@
             </StackPanel>
         </Border>
 
+        <!-- Список товаров -->
         <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" Padding="20,0,20,20">
             <ItemsControl ItemsSource="{Binding Products}">
                 <ItemsControl.ItemTemplate>

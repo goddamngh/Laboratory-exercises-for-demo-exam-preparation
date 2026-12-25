@@ -34,6 +34,14 @@ public partial class MainWindow : Window
         _viewModel.RefreshBasketInfo();
     }
 
+    private void OpenOrders_Click(object sender, RoutedEventArgs e)
+    {
+        var window = new OrdersWindow { Owner = this };
+        window.ShowDialog();
+        _viewModel.LoadCatalog();
+        _viewModel.RefreshBasketInfo();
+    }
+
     private void Logout_Click(object sender, RoutedEventArgs e)
     {
         UserSession.CurrentUser = null;

@@ -1,6 +1,7 @@
 ﻿using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
+using System.Windows;
 using MagicShoes.Core.Services;
 using MagicShoes.Core.Session;
 using MagicShoes.Data.Models;
@@ -48,6 +49,11 @@ public class MainViewModel : INotifyPropertyChanged
 
     public string UserFullName => UserSession.FullName;
     public string BasketButtonText => $"Корзина ({CartSession.Items.Count})";
+
+    public Visibility OrdersButtonVisibility =>
+        UserSession.CurrentUser?.RoleId is 1 or 2
+            ? Visibility.Visible
+            : Visibility.Collapsed;
 
     public string SearchText
     {
