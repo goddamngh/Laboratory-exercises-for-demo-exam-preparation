@@ -43,6 +43,21 @@ public class CompositionRowDto
     public string TotalDisplay => $"Сумма: {TotalPrice:F2} руб.";
 }
 
+public class NewOrderDraftItem
+{
+    public int ProductId { get; init; }
+    public int SizeId { get; init; }
+    public string ProductName { get; init; } = string.Empty;
+    public string SizeText { get; init; } = string.Empty;
+    public int Quantity { get; set; }
+    public int MaxQuantity { get; init; }
+    public decimal UnitPrice { get; init; }
+    public decimal TotalPrice => UnitPrice * Quantity;
+
+    public string DisplayLine =>
+        $"{ProductName} | Размер: {SizeText} | {Quantity} шт. × {UnitPrice:F2} = {TotalPrice:F2} руб.";
+}
+
 public class OrdersViewModel : INotifyPropertyChanged
 {
     private OrderRowDto? _selectedOrder;
@@ -53,8 +68,10 @@ public class OrdersViewModel : INotifyPropertyChanged
     public ObservableCollection<OrderRowDto> Orders { get; } = new();
     public ObservableCollection<CompositionRowDto> Composition { get; } = new();
     public ObservableCollection<ClientOption> Clients { get; } = new();
+    public ObservableCollection<NewOrderDraftItem> NewOrderItems { get; } = new();
 
     public bool IsAdmin => UserSession.CurrentUser?.RoleId == 1;
+    public bool IsManagerOrAdmin => UserSession.CurrentUser?.RoleId is 1 or 2;
     public string UserFullName => UserSession.FullName;
 
     public OrderRowDto? SelectedOrder
@@ -65,9 +82,7 @@ public class OrdersViewModel : INotifyPropertyChanged
             _selectedOrder = value;
             OnPropertyChanged();
             if (value != null)
-            {
                 EditOrderDate = value.Date;
-            }
             LoadComposition();
         }
     }
@@ -91,7 +106,14 @@ public class OrdersViewModel : INotifyPropertyChanged
     }
 
     public decimal SelectedOrderTotal => Composition.Sum(c => c.TotalPrice);
-    public string SelectedOrderTotalText => $"Итоговая сумма по заказу: {SelectedOrderTotal:F2} руб.";
+
+    public string SelectedOrderTotalText =>
+        $"Итоговая сумма по заказу: {SelectedOrderTotal:F2} руб.";
+
+    public decimal NewOrderDraftTotal => NewOrderItems.Sum(i => i.TotalPrice);
+
+    public string NewOrderDraftTotalText =>
+        $"Итого по новому заказу: {NewOrderDraftTotal:F2} руб.";
 
     public void LoadClients()
     {
@@ -116,7 +138,6 @@ public class OrdersViewModel : INotifyPropertyChanged
     {
         using var db = App.CreateContext();
 
-        // Сначала загружаем товары с их заказами для корректного расчёта скидки
         var products = db.Products
             .AsNoTracking()
             .Include(p => p.OrderCompositions)
@@ -210,9 +231,155 @@ public class OrdersViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(SelectedOrderTotalText));
     }
 
+    // ===== ЧЕРНОВИК НОВОГО ЗАКАЗА (доступен менеджеру и админу) =====
+
+    public bool AddToNewOrderDraft(
+        int productId, int sizeId, string productName, string sizeText,
+        decimal unitPrice, int quantity, int maxQuantity, out string error)
+    {
+        error = string.Empty;
+
+        var existing = NewOrderItems.FirstOrDefault(i =>
+            i.ProductId == productId && i.SizeId == sizeId);
+
+        if (existing != null)
+        {
+            if (existing.Quantity + quantity > maxQuantity)
+            {
+                error = $"Недостаточно товара. Доступно: {maxQuantity} шт., уже в черновике: {existing.Quantity} шт.";
+                return false;
+            }
+
+            existing.Quantity += quantity;
+        }
+        else
+        {
+            if (quantity > maxQuantity)
+            {
+                error = $"Недостаточно товара. Доступно: {maxQuantity} шт.";
+                return false;
+            }
+
+            NewOrderItems.Add(new NewOrderDraftItem
+            {
+                ProductId = productId,
+                SizeId = sizeId,
+                ProductName = productName,
+                SizeText = sizeText,
+                UnitPrice = unitPrice,
+                Quantity = quantity,
+                MaxQuantity = maxQuantity
+            });
+        }
+
+        OnPropertyChanged(nameof(NewOrderDraftTotal));
+        OnPropertyChanged(nameof(NewOrderDraftTotalText));
+        return true;
+    }
+
+    public void RemoveFromNewOrderDraft(NewOrderDraftItem item)
+    {
+        NewOrderItems.Remove(item);
+        OnPropertyChanged(nameof(NewOrderDraftTotal));
+        OnPropertyChanged(nameof(NewOrderDraftTotalText));
+    }
+
+    public void ClearNewOrderDraft()
+    {
+        NewOrderItems.Clear();
+        OnPropertyChanged(nameof(NewOrderDraftTotal));
+        OnPropertyChanged(nameof(NewOrderDraftTotalText));
+    }
+
+    /// <summary>
+    /// Сохранение нового заказа из черновика (менеджер или админ).
+    /// </summary>
+    public bool CreateNewOrderFromDraft(out string error)
+    {
+        error = string.Empty;
+
+        if (!IsManagerOrAdmin)
+        {
+            error = "Создание заказов доступно только менеджеру и администратору.";
+            return false;
+        }
+
+        if (SelectedNewClient is null)
+        {
+            error = "Выберите клиента для нового заказа.";
+            return false;
+        }
+
+        if (NewOrderItems.Count == 0)
+        {
+            error = "Добавьте хотя бы одну позицию в новый заказ.";
+            return false;
+        }
+
+        try
+        {
+            using var db = App.CreateContext();
+            using var transaction = db.Database.BeginTransaction();
+
+            var order = new Orders
+            {
+                Date = NewOrderDate,
+                UserId = SelectedNewClient.Id
+            };
+            db.Orders.Add(order);
+            db.SaveChanges();
+
+            foreach (var item in NewOrderItems)
+            {
+                var stock = db.StockItems.FirstOrDefault(si =>
+                    si.ProductId == item.ProductId && si.SizeId == item.SizeId);
+
+                if (stock is null || stock.AvailableQuantity < item.Quantity)
+                {
+                    transaction.Rollback();
+                    error = $"Недостаточно товара «{item.ProductName}» размера {item.SizeText}. " +
+                            $"Доступно: {stock?.AvailableQuantity ?? 0} шт.";
+                    return false;
+                }
+
+                stock.AvailableQuantity -= item.Quantity;
+
+                db.OrderCompositions.Add(new OrderCompositions
+                {
+                    OrderId = order.Id,
+                    ProductId = item.ProductId,
+                    SizeId = item.SizeId,
+                    Quantity = item.Quantity
+                });
+            }
+
+            db.SaveChanges();
+            transaction.Commit();
+
+            var newId = order.Id;
+            ClearNewOrderDraft();
+            LoadOrders();
+            SelectedOrder = Orders.FirstOrDefault(o => o.Id == newId);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            error = $"Ошибка создания заказа: {ex.Message}";
+            return false;
+        }
+    }
+
+    // ===== РЕДАКТИРОВАНИЕ СУЩЕСТВУЮЩИХ ЗАКАЗОВ (ТОЛЬКО АДМИН) =====
+
     public bool DeleteSelectedOrder(out string error)
     {
         error = string.Empty;
+
+        if (!IsManagerOrAdmin)
+        {
+            error = "Удаление заказов доступно только менеджеру и администратору.";
+            return false;
+        }
 
         if (SelectedOrder is null)
         {
@@ -235,15 +402,12 @@ public class OrdersViewModel : INotifyPropertyChanged
                 return false;
             }
 
-            // Возвращаем товар на склад и удаляем состав
             foreach (var oc in order.OrderCompositions.ToList())
             {
                 var stock = db.StockItems.FirstOrDefault(si =>
                     si.ProductId == oc.ProductId && si.SizeId == oc.SizeId);
                 if (stock != null)
-                {
                     stock.AvailableQuantity += oc.Quantity;
-                }
 
                 db.OrderCompositions.Remove(oc);
             }
@@ -265,6 +429,12 @@ public class OrdersViewModel : INotifyPropertyChanged
     public bool DeleteCompositionItem(CompositionRowDto row, out string error)
     {
         error = string.Empty;
+
+        if (!IsAdmin)
+        {
+            error = "Удаление позиций из существующего заказа доступно только администратору.";
+            return false;
+        }
 
         if (SelectedOrder is null)
         {
@@ -291,9 +461,7 @@ public class OrdersViewModel : INotifyPropertyChanged
             var stock = db.StockItems.FirstOrDefault(si =>
                 si.ProductId == row.ProductId && si.SizeId == row.SizeId);
             if (stock != null)
-            {
                 stock.AvailableQuantity += item.Quantity;
-            }
 
             db.OrderCompositions.Remove(item);
             db.SaveChanges();
@@ -312,6 +480,12 @@ public class OrdersViewModel : INotifyPropertyChanged
     public bool SaveOrderDate(out string error)
     {
         error = string.Empty;
+
+        if (!IsAdmin)
+        {
+            error = "Изменение даты заказа доступно только администратору.";
+            return false;
+        }
 
         if (SelectedOrder is null || EditOrderDate is null)
         {
@@ -342,64 +516,16 @@ public class OrdersViewModel : INotifyPropertyChanged
         }
     }
 
-    public bool CreateNewOrderWithItem(
-        int userId, DateTime orderDate,
-        int productId, int sizeId, int quantity,
-        out string error)
+    public bool AddItemToSelectedOrder(
+        int productId, int sizeId, int quantity, out string error)
     {
         error = string.Empty;
 
-        try
+        if (!IsAdmin)
         {
-            using var db = App.CreateContext();
-            using var transaction = db.Database.BeginTransaction();
-
-            var stock = db.StockItems.FirstOrDefault(si =>
-                si.ProductId == productId && si.SizeId == sizeId);
-            if (stock is null || stock.AvailableQuantity < quantity)
-            {
-                error = $"Недостаточно товара на складе. Доступно: {stock?.AvailableQuantity ?? 0} шт.";
-                return false;
-            }
-
-            var order = new Orders
-            {
-                Date = orderDate,
-                UserId = userId
-            };
-            db.Orders.Add(order);
-            db.SaveChanges();
-
-            stock.AvailableQuantity -= quantity;
-
-            db.OrderCompositions.Add(new OrderCompositions
-            {
-                OrderId = order.Id,
-                ProductId = productId,
-                SizeId = sizeId,
-                Quantity = quantity
-            });
-
-            db.SaveChanges();
-            transaction.Commit();
-
-            var newId = order.Id;
-            LoadOrders();
-            SelectedOrder = Orders.FirstOrDefault(o => o.Id == newId);
-            return true;
-        }
-        catch (Exception ex)
-        {
-            error = $"Ошибка создания заказа: {ex.Message}";
+            error = "Добавление позиций в существующий заказ доступно только администратору.";
             return false;
         }
-    }
-
-    public bool AddItemToSelectedOrder(
-        int productId, int sizeId, int quantity,
-        out string error)
-    {
-        error = string.Empty;
 
         if (SelectedOrder is null)
         {

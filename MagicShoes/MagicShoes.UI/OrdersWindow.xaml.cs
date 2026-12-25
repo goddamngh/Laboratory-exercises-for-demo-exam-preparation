@@ -24,15 +24,10 @@ public partial class OrdersWindow : Window
         Close();
     }
 
-    private void AddNewOrder_Click(object sender, RoutedEventArgs e)
-    {
-        if (_viewModel.SelectedNewClient is null)
-        {
-            MessageBox.Show("Выберите клиента для нового заказа.",
-                "Ошибка", MessageBoxButton.OK, MessageBoxImage.Warning);
-            return;
-        }
+    // ===== Новый заказ (черновик) =====
 
+    private void AddDraftItem_Click(object sender, RoutedEventArgs e)
+    {
         var selectWindow = new SelectProductWindow { Owner = this };
         if (selectWindow.ShowDialog() != true || selectWindow.SelectedProduct is null)
             return;
@@ -41,13 +36,36 @@ public partial class OrdersWindow : Window
         if (productWindow.ShowDialog() != true)
             return;
 
-        if (!_viewModel.CreateNewOrderWithItem(
-                _viewModel.SelectedNewClient.Id,
-                _viewModel.NewOrderDate,
-                selectWindow.SelectedProduct.Product.Id,
+        var card = selectWindow.SelectedProduct;
+        var stock = card.Product.StockItems.FirstOrDefault(si => si.SizeId == productWindow.SelectedSizeId);
+        var sizeText = $"{stock?.Size?.Size:0.#}";
+
+        if (!_viewModel.AddToNewOrderDraft(
+                card.Product.Id,
                 productWindow.SelectedSizeId,
+                card.Name,
+                sizeText,
+                card.DiscountedPrice,
                 productWindow.SelectedQuantity,
+                stock?.AvailableQuantity ?? 0,
                 out var error))
+        {
+            MessageBox.Show(error, "Ошибка добавления",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private void RemoveDraftItem_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement fe && fe.DataContext is NewOrderDraftItem item)
+        {
+            _viewModel.RemoveFromNewOrderDraft(item);
+        }
+    }
+
+    private void CreateNewOrder_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_viewModel.CreateNewOrderFromDraft(out var error))
         {
             MessageBox.Show(error, "Ошибка создания заказа",
                 MessageBoxButton.OK, MessageBoxImage.Error);
@@ -57,6 +75,8 @@ public partial class OrdersWindow : Window
         MessageBox.Show("Заказ создан.", "Готово",
             MessageBoxButton.OK, MessageBoxImage.Information);
     }
+
+    // ===== Редактирование существующего заказа (админ) =====
 
     private void AddPosition_Click(object sender, RoutedEventArgs e)
     {
@@ -112,7 +132,6 @@ public partial class OrdersWindow : Window
         {
             MessageBox.Show(error, "Ошибка удаления",
                 MessageBoxButton.OK, MessageBoxImage.Error);
-            return;
         }
     }
 

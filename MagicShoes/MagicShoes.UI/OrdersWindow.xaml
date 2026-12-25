@@ -35,11 +35,11 @@
 
         <Grid Grid.Row="1">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="460"/>
+                <ColumnDefinition Width="500"/>
                 <ColumnDefinition Width="*"/>
             </Grid.ColumnDefinitions>
 
-            <!-- Левая панель: список заказов + создание -->
+            <!-- Левая панель: новый заказ + список заказов -->
             <Grid Grid.Column="0" Margin="0,0,20,0">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
@@ -48,23 +48,73 @@
                     <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
 
-                <!-- Параметры нового заказа -->
-                <Border Grid.Row="0" Background="{StaticResource SecondaryBrush}" Padding="10" Margin="0,0,0,10" CornerRadius="0">
+                <!-- Новый заказ с черновиком -->
+                <Border Grid.Row="0"
+                        Background="{StaticResource SecondaryBrush}"
+                        Padding="10"
+                        Margin="0,0,0,10"
+                        CornerRadius="0">
                     <StackPanel>
                         <TextBlock Text="Новый заказ:" FontSize="16" FontWeight="Bold" Margin="0,0,0,6"/>
+
                         <TextBlock Text="Клиент:" Margin="0,0,0,2"/>
                         <ComboBox ItemsSource="{Binding Clients}"
                                   SelectedItem="{Binding SelectedNewClient}"
                                   DisplayMemberPath="FullName"
                                   Margin="0,0,0,6"/>
+
                         <TextBlock Text="Дата заказа:" Margin="0,0,0,2"/>
                         <DatePicker SelectedDate="{Binding NewOrderDate}" Margin="0,0,0,8"/>
-                        <Button Content="Добавить заказ (выбрать товар)"
-                                Click="AddNewOrder_Click"/>
+
+                        <Button Content="Добавить товар в новый заказ"
+                                Margin="0,0,0,8"
+                                Click="AddDraftItem_Click"/>
+
+                        <Border BorderBrush="#999999"
+                                BorderThickness="1"
+                                Background="White"
+                                Padding="6"
+                                MaxHeight="180"
+                                Margin="0,0,0,6">
+                            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                <ItemsControl ItemsSource="{Binding NewOrderItems}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Grid Margin="0,2">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Grid.Column="0"
+                                                           Text="{Binding DisplayLine}"
+                                                           TextWrapping="Wrap"
+                                                           FontSize="12"/>
+                                                <Button Grid.Column="1"
+                                                        Content="✕"
+                                                        Width="24" Height="24"
+                                                        Margin="6,0,0,0"
+                                                        Click="RemoveDraftItem_Click"/>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+                        </Border>
+
+                        <TextBlock Text="{Binding NewOrderDraftTotalText}"
+                                   FontWeight="SemiBold"
+                                   Margin="0,0,0,6"/>
+
+                        <Button Content="Оформить новый заказ"
+                                Click="CreateNewOrder_Click"/>
                     </StackPanel>
                 </Border>
 
-                <TextBlock Grid.Row="1" Text="Список заказов:" FontSize="16" FontWeight="Bold" Margin="0,0,0,6"/>
+                <TextBlock Grid.Row="1"
+                           Text="Список заказов:"
+                           FontSize="16"
+                           FontWeight="Bold"
+                           Margin="0,0,0,6"/>
 
                 <ListBox Grid.Row="2"
                          ItemsSource="{Binding Orders}"
@@ -104,30 +154,33 @@
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="*"/>
                         <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
 
-                    <TextBlock Grid.Row="0" Text="Состав заказа" FontSize="18" FontWeight="Bold" Margin="0,0,0,10"/>
+                    <TextBlock Grid.Row="0"
+                               Text="Состав заказа"
+                               FontSize="18"
+                               FontWeight="Bold"
+                               Margin="0,0,0,10"/>
 
-                    <!-- Дата заказа / редактирование для админа -->
+                    <!-- Дата видна всегда, редактирование только админу -->
                     <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,10">
                         <TextBlock Text="Дата заказа:" VerticalAlignment="Center" Margin="0,0,8,0"/>
-
-                        <DatePicker SelectedDate="{Binding EditOrderDate}"
-                                    Visibility="{Binding IsAdmin, Converter={StaticResource BoolToVis}}"/>
 
                         <TextBlock Text="{Binding SelectedOrder.DateText}"
                                    VerticalAlignment="Center"
                                    FontSize="15"
-                                   Visibility="{Binding IsAdmin, Converter={StaticResource BoolToVis}, ConverterParameter=Invert}"
-                                   Opacity="0"/>
+                                   FontWeight="SemiBold"
+                                   Margin="0,0,12,0"/>
 
+                        <DatePicker SelectedDate="{Binding EditOrderDate}"
+                                    Visibility="{Binding IsAdmin, Converter={StaticResource BoolToVis}}"/>
                         <Button Content="Сохранить дату"
                                 Margin="10,0,0,0"
                                 Visibility="{Binding IsAdmin, Converter={StaticResource BoolToVis}}"
                                 Click="SaveDate_Click"/>
                     </StackPanel>
 
+                    <!-- Клиент + добавление позиции (только админ) -->
                     <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,0,0,10">
                         <TextBlock Text="Клиент:" VerticalAlignment="Center" Margin="0,0,8,0"/>
                         <TextBlock Text="{Binding SelectedOrder.ClientFullName}"
@@ -135,6 +188,7 @@
                                    FontWeight="SemiBold"/>
                         <Button Content="Добавить позицию"
                                 Margin="20,0,0,0"
+                                Visibility="{Binding IsAdmin, Converter={StaticResource BoolToVis}}"
                                 Click="AddPosition_Click"/>
                     </StackPanel>
 
@@ -143,7 +197,12 @@
                         <ItemsControl ItemsSource="{Binding Composition}">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
-                                    <Border BorderBrush="#CCCCCC" BorderThickness="1" Padding="10" Margin="0,0,0,8" CornerRadius="0" Background="White">
+                                    <Border BorderBrush="#CCCCCC"
+                                            BorderThickness="1"
+                                            Padding="10"
+                                            Margin="0,0,0,8"
+                                            CornerRadius="0"
+                                            Background="White">
                                         <Grid>
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="*"/>
