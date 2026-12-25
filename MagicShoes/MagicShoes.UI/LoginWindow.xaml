@@ -1,0 +1,37 @@
+﻿<Window x:Class="MagicShoes.UI.LoginWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Чудо Обувь — Авторизация"
+        Height="320" Width="420"
+        WindowStartupLocation="CenterScreen"
+        Icon="/Resources/Чудо Обувь.ico">
+    <Grid Margin="24">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <TextBlock Grid.Row="0"
+                   Text="Вход в систему «Чудо Обувь»"
+                   FontSize="20"
+                   FontWeight="Bold"
+                   HorizontalAlignment="Center"
+                   Margin="0,0,0,20"/>
+
+        <TextBlock Grid.Row="1" Text="Логин:" Margin="0,0,0,4"/>
+
+        <TextBox Grid.Row="2"
+                 Text="{Binding Login, UpdateSourceTrigger=PropertyChanged}"
+                 Padding="6,4"/>
+
+        <Button Grid.Row="3"
+                Content="Войти"
+                Width="120"
+                Height="36"
+                VerticalAlignment="Bottom"
+                HorizontalAlignment="Center"
+                Click="LoginButton_Click"/>
+    </Grid>
+</Window>
